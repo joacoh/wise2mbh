@@ -6,6 +6,9 @@ __pycache__/
 *.pyc
 *.pyo
 
+# Output files
+samples/output.*
+
 # Testing
 int_tests/
 .pytest_cache/

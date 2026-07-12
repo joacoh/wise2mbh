@@ -20,7 +20,7 @@
 
 ### About
 
-**WISE2MBH** uses infrared photometric data from the *Wide-field Infrared Survey Explorer* (WISE) to estimate the mass of supermassive black holes (SMBH) and other galaxy properties such as star formation rate (SFR) and total stellar mass.
+**WISE2MBH** uses infrared photometric data from the *Wide-field Infrared Survey Explorer* (WISE) to estimate the mass of supermassive black holes (SMBH) and other galaxy properties such as star formation rate (SFR) and total stellar mass. This package/pipeline is currently maintained as a side-project. Updates will eventually be published in **[Hernandez-Yevenes et al. (in prep.)]()**
 
 - Main publication: **[Hernandez-Yevenes et al. (2024), MNRAS, 531, 4503](https://doi.org/10.1093/mnras/stae1372)**
 
@@ -56,6 +56,9 @@
 
 **Testing:**
 - Added 4 regression tests for 2D MC input — test suite now has 60 tests
+
+**Known issues:**
+- Parallel pipeline fails to build the final output file based on the internal IDs created for each chunk. Serial pipeline works as intentded and should be used instead. Parallel pipeline is low-priority at this stage of development.
 
 ---
 
