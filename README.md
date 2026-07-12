@@ -20,7 +20,7 @@
 
 ### About
 
-**WISE2MBH** uses infrared photometric data from the *Wide-field Infrared Survey Explorer (WISE)* to estimate the mass of supermassive black holes (SMBH) and other galaxy properties such as star formation rate (SFR) and total stellar mass.
+**WISE2MBH** uses infrared photometric data from the *Wide-field Infrared Survey Explorer* (WISE) to estimate the mass of supermassive black holes (SMBH) and other galaxy properties such as star formation rate (SFR) and total stellar mass.
 
 - Main publication: **[Hernandez-Yevenes et al. (2024), MNRAS, 531, 4503](https://doi.org/10.1093/mnras/stae1372)**
 
@@ -58,7 +58,7 @@
 
 ---
 
-### What's new in v2.0
+### What's new in v2.0.0
 
 This is a major update that modernises the entire codebase while preserving the scientific algorithm unchanged.
 
@@ -90,7 +90,7 @@ This is a major update that modernises the entire codebase while preserving the 
 - CLI entry point: `wise2mbh <input.fits> [options]`
 
 **Testing & CI:**
-- 60 unit tests covering all core functions (`tests/test_core.py`)
+- 56 unit tests covering all core functions (`tests/test_core.py`)
 - CI updated: Python 3.10/3.11/3.12, Ubuntu/macOS/Windows matrix
 - flake8 linting now fails the build on syntax errors
 
@@ -123,7 +123,7 @@ pip install "git+https://github.com/joacoh/wise2mbh.git[test]"
 wise2mbh AllWISE_sample.fits -o output.fits
 
 # Parallel with 8 workers
-wise2mbh AllWISE_sample.fits -o output.fits --workers 8
+wise2mbh AllWISE_sample.fits -o output.fits --workers n_workers
 ```
 
 **Python API:**
