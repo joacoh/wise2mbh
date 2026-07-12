@@ -52,6 +52,7 @@
 
 **Bug fix:**
 - Fixed `bulge_to_mbh`, `w3_to_SFR`, and `w2w3_to_morph` MC mode producing wrong output shapes when called with 2D input arrays (the pipeline passes MC-sampled arrays to these functions, triggering a broadcasting bug that created 3D results and crashed the pipeline at the final outlier step)
+- Unified serial and parallel pipelines into a single `wise2mbh` CLI — `--workers N` runs in parallel, omit or `--workers 1` for serial
 
 **Testing:**
 - Added 4 regression tests for 2D MC input — test suite now has 60 tests

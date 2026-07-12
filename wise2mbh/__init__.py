@@ -30,3 +30,4 @@ from .wise2mbh import (  # noqa: F401
     wise_to_logsm,
 )
 from .query import query_ned, xmatch_by_chunk  # noqa: F401
+from .pipeline import run_pipeline, run_parallel_pipeline  # noqa: F401
