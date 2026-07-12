@@ -1,6 +1,32 @@
-__all__ = ['wise2mbh','kcorrections','query']
+"""WISE2MBH — Galaxy properties and SMBH masses from WISE photometry."""
 
-from .wise2mbh import bulge_to_mbh,w1w2_treshold_qso,kcorr_table,clipping_dist, array_montecarlo, distance_modulus_dist, distance_modulus_z, lumdist_z, w2w3_to_morph, wise_to_logsm, morph_to_bulge_ratio, comp_mbh, get_correction_factor, param_montecarlo, drop_irregulars, keep_first_and_non_capitals, mc_size, w3_to_SFR, agn_fraction
-from .query import query_ned, xmatch_by_chunk
+__version__ = "2.0.0"
 
-__version__ = "1.0.1"
+__all__ = [
+    "wise2mbh",
+    "pipeline",
+    "kcorrections",
+    "query",
+]
+
+from .wise2mbh import (  # noqa: F401
+    agn_fraction,
+    array_montecarlo,
+    bulge_to_mbh,
+    clipping_dist,
+    comp_mbh,
+    distance_modulus_dist,
+    distance_modulus_z,
+    drop_irregulars,
+    get_correction_factor,
+    keep_first_and_non_capitals,
+    kcorr_table,
+    lumdist_z,
+    morph_to_bulge_ratio,
+    param_montecarlo,
+    w1w2_treshold_qso,
+    w2w3_to_morph,
+    w3_to_SFR,
+    wise_to_logsm,
+)
+from .query import query_ned, xmatch_by_chunk  # noqa: F401

@@ -1,135 +1,167 @@
+"""Query tools for NED and AllWISE cross-matching."""
+
+from __future__ import annotations
+
+import logging
+import time
+
+import numpy as np
+import astropy.units as u
 from astropy.coordinates import SkyCoord
 from astropy.table import Table, vstack
 from astroquery.ipac.ned import Ned
-import astropy.units as u
 from astroquery.xmatch import XMatch
-import numpy as np
-import time
 
-sleep_time = 0.2
+logger = logging.getLogger(__name__)
 
-def query_ned(input_table, ra_column='RA', dec_column='DEC', radius=3, equinox='J2000.0', chunk=400, sleep_time=sleep_time):
+DEFAULT_SLEEP = 0.2
+
+
+def query_ned(
+    input_table: Table,
+    ra_column: str = "RA",
+    dec_column: str = "DEC",
+    radius: float = 3,
+    equinox: str = "J2000.0",
+    chunk: int = 400,
+    sleep_time: float = DEFAULT_SLEEP,
+) -> Table:
     """
-    Query NED for additional information based on RA and DEC coordinates or name and merge the results with the input table.
+    Query NED for redshifts and object types based on RA/DEC coordinates.
 
-    Inputs:
-        table (astropy.table.Table): Input table containing RA and DEC coordinates.
-        ra_column (str, optional): Name of the RA column in the table.
-        dec_column (str, optional): Name of the DEC column in the table.
-        radius (float, optional): Search radius in arcseconds.
-        equinox (str, optional): Equinox for coordinates.
-        verbose (boolean, optional): If you want to display skiped sources in case of names.
-        chunk (int, optional): Slice size to avoid overflow.
+    Parameters
+    ----------
+    input_table : astropy.table.Table
+        Input table containing RA and DEC columns.
+    ra_column : str, optional
+        Name of the RA column. Default is 'RA'.
+    dec_column : str, optional
+        Name of the DEC column. Default is 'DEC'.
+    radius : float, optional
+        Search radius in arcseconds. Default is 3.
+    equinox : str, optional
+        Equinox for coordinates. Default is 'J2000.0'.
+    chunk : int, optional
+        Slice size to avoid NED query overflow. Default is 400.
+    sleep_time : float, optional
+        Pause between chunks in seconds. Default is 0.2.
 
-    Output:
-         table (astropy.table.Table, optinal): Merged table containing NED information. It overwrites the input table.
+    Returns
+    -------
+    table : astropy.table.Table
+        Table with 'Z' and 'NED_TYPE' columns added/updated.
     """
+    if ra_column not in input_table.colnames or dec_column not in input_table.colnames:
+        raise ValueError(
+            f"Columns '{ra_column}' and '{dec_column}' must exist in the input table."
+        )
 
-    table = input_table
+    table = input_table.copy()
+    table["Z"] = np.float64(0)
+    table["NED_TYPE"] = "Unknown"
 
-    if (ra_column not in table.colnames or dec_column not in table.colnames):
-        raise ValueError(f"Columns '{ra_column}' and '{dec_column}' must exist in the input table.")
-    
-    table['INTERNAL_INDEX'] = list(range(len(table)))
-    table['Z'] = np.float64(0)
-    table['NED_TYPE'] = 'Unknown'
+    rows = np.arange(0, len(table) + chunk, chunk)
+    n_chunks = len(rows) - 1
 
-    if len(table)<=chunk:
+    for ci in range(n_chunks):
+        start, end = rows[ci], rows[ci + 1]
+        sub = table[start:end]
+        coords = SkyCoord(
+            sub[ra_column].value * u.deg,
+            sub[dec_column].value * u.deg,
+            equinox=equinox,
+        )
 
-        coordinates = SkyCoord(table[ra_column].value*u.deg, table[dec_column].value*u.deg, equinox=equinox)
-
-        for i, coord in enumerate(coordinates):
-            ned_results = Ned.query_region(coord, radius=radius*u.arcsec)
-            
-            if len(ned_results)==0:  
+        for i, coord in enumerate(coords):
+            try:
+                ned_results = Ned.query_region(coord, radius=radius * u.arcsec)
+            except Exception:
+                logger.debug("NED query failed for source %d", start + i)
                 continue
 
-            ned_results.sort('Separation')
-            ned_results['Redshift'] = ned_results['Redshift'].filled(0)
-            ned_results = ned_results[0][['Redshift','Type']]
-            
-            if table['INTERNAL_INDEX'][i] == i:
-                table[i][['Z','NED_TYPE']] = ned_results
-        
-    else:  
-        print('Table size bigger than defined chunk ({}), applying slicing.'.format(chunk))
-        rows = np.arange(0,len(table)+chunk,chunk)
-        ini_query = table[rows[0]:rows[1]]
-
-        coordinates = SkyCoord(ini_query[ra_column].value*u.deg, ini_query[dec_column].value*u.deg, equinox=equinox)
-
-        for i, coord in enumerate(coordinates):
-            ned_results = Ned.query_region(coord, radius=radius*u.arcsec)
-            
-            if len(ned_results)==0:  
+            if len(ned_results) == 0:
                 continue
 
-            ned_results.sort('Separation')
-            ned_results['Redshift'] = ned_results['Redshift'].filled(0)
-            ned_results = ned_results[0][['Redshift','Type']]
-            
-            if ini_query['INTERNAL_INDEX'][i] == i:
-                ini_query[i][['Z','NED_TYPE']] = ned_results       
+            ned_results.sort("Separation")
+            ned_results["Redshift"] = ned_results["Redshift"].filled(0)
+            match = ned_results[0]
+            table["Z"][start + i] = match["Redshift"]
+            table["NED_TYPE"][start + i] = str(match["Type"])
 
-        for index in range(1, len(rows)-1):
-            temp_table = table[rows[index]:rows[index+1]]
-            coordinates = SkyCoord(temp_table[ra_column].value*u.deg, temp_table[dec_column].value*u.deg, equinox=equinox)
-
-            for i, coord in enumerate(coordinates):
-                ned_results = Ned.query_region(coord, radius=radius*u.arcsec)
-                
-                if len(ned_results)==0:  
-                    continue
-
-                ned_results.sort('Separation')
-                ned_results['Redshift'] = ned_results['Redshift'].filled(0)
-                ned_results = ned_results[0][['Redshift','Type']]
-                
-                if temp_table['INTERNAL_INDEX'][i] == i:
-                    temp_table[i][['Z','NED_TYPE']] = ned_results      
-            
-            ini_query = vstack([ini_query,temp_table])
+        logger.info(
+            "NED chunk %d/%d done (rows %d–%d).", ci + 1, n_chunks, start, end
+        )
+        if ci < n_chunks - 1:
             time.sleep(sleep_time)
-        table = ini_query
 
-    table.remove_column('INTERNAL_INDEX')
-
-    object_types_to_keep = ['G', 'QSO', 'RadioS']
-    for row in table:
-        if row['NED_TYPE'] not in object_types_to_keep:
-            row['NED_TYPE'] = 'Unknown'
+    # Normalise object types
+    types_to_keep = {"G", "QSO", "RadioS"}
+    ned_types = np.array(table["NED_TYPE"].astype(str))
+    ned_types[~np.isin(ned_types, list(types_to_keep))] = "Unknown"
+    table["NED_TYPE"] = ned_types
 
     return table
 
-def xmatch_by_chunk(input_table, ra_column='RA', dec_column='DEC', radius=3, chunk=400, sleep_time=sleep_time, catalog='vizier:II/328/allwise'):
+
+def xmatch_by_chunk(
+    input_table: Table,
+    ra_column: str = "RA",
+    dec_column: str = "DEC",
+    radius: float = 3,
+    chunk: int = 400,
+    sleep_time: float = DEFAULT_SLEEP,
+    catalog: str = "vizier:II/328/allwise",
+) -> Table:
     """
-    XMatch to AllWISE catalog (can be changed) in Vizier to obtain all necesary data for the algorithm based in RA and DEC coordinates.
+    Cross-match against AllWISE (or another VizieR catalogue) by chunk.
 
-    Inputs:
-        input_table (astropy.table.Table): Input table containing RA and DEC coordinates.
-        ra_column (str, optional): Name of the RA column in the table.
-        dec_column (str, optional): Name of the DEC column in the table.
-        radius (float, optional): Search radius in arcseconds.
-        chunk (int, optional): Slice size to avoid overflow.
+    Parameters
+    ----------
+    input_table : astropy.table.Table
+        Input table with coordinates.
+    ra_column : str, optional
+        RA column name.
+    dec_column : str, optional
+        DEC column name.
+    radius : float, optional
+        Cross-match radius in arcseconds.
+    chunk : int, optional
+        Slice size per query.
+    sleep_time : float, optional
+        Pause between chunks in seconds.
+    catalog : str, optional
+        VizieR catalogue identifier.
 
-    Output:
-         table (astropy.table.Table, optinal): Merged table containing AllWISE information.
+    Returns
+    -------
+    result : astropy.table.Table
+        Merged table with AllWISE photometry.
     """
+    rows = np.arange(0, len(input_table) + chunk, chunk)
+    n_chunks = len(rows) - 1
+    logger.info("Cross-matching in %d chunks of size %d.", n_chunks, chunk)
 
-    rows = np.arange(0,len(input_table)+chunk,chunk)
-    print('Slicing into {} slices of size {}'.format(len(rows)-1, chunk))
-    ini_query = XMatch.query(cat1=input_table[rows[0]:rows[1]],
-                    cat2=catalog,
-                    max_distance=radius*u.arcsec, colRA1=ra_column,
-                    colDec1=dec_column)
+    result = XMatch.query(
+        cat1=input_table[rows[0]:rows[1]],
+        cat2=catalog,
+        max_distance=radius * u.arcsec,
+        colRA1=ra_column,
+        colDec1=dec_column,
+    )
 
-    for index in range(1, len(rows)-1):
-        print('Iteration from row {} to {} out of {} rows ({}%)'.format(rows[index], rows[index+1], rows[-1], np.around(((rows[index]+rows[index+1])/2)/rows[-1]*100, decimals=2)))
-        next_query = XMatch.query(cat1=input_table[rows[index]:rows[index+1]],
-                        cat2=catalog,
-                        max_distance=radius*u.arcsec, colRA1=ra_column,
-                        colDec1=dec_column)
-        ini_query = vstack([ini_query,next_query])
+    for ci in range(1, n_chunks):
+        start, end = rows[ci], rows[ci + 1]
+        logger.info(
+            "XMatch chunk %d/%d: rows %d–%d.", ci + 1, n_chunks, start, end
+        )
+        next_query = XMatch.query(
+            cat1=input_table[start:end],
+            cat2=catalog,
+            max_distance=radius * u.arcsec,
+            colRA1=ra_column,
+            colDec1=dec_column,
+        )
+        result = vstack([result, next_query])
         time.sleep(sleep_time)
-    
-    return ini_query
+
+    return result

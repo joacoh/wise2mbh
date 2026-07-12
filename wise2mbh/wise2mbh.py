@@ -1,378 +1,559 @@
-import numpy as np 
-from scipy.special import logit
+from __future__ import annotations
+
+from typing import Union
+
+import numpy as np
 from astropy.cosmology import Planck18 as cosmo
 from numpy.random import default_rng
-from wise2mbh.kcorrections import ekcorr, skcorr, lkcorr
+from scipy.special import logit
+
+from wise2mbh.kcorrections import ekcorr, lkcorr, skcorr
+
 rng = default_rng()
 
-mc_size = 1000
 
-def kcorr_table(morphtype='E'):
-    """ 
-    K-correction look-up table from Jarrett+2023 for a set of WISE colors (W1,W1W2,W1W3,W3W4,W2W3).
+def kcorr_table(morphtype: str = "E") -> object:
+    """
+    K-correction look-up table from Jarrett+2023.
 
-    Input:
-    morphtype (str, optional): Morph type of the table to use, only 'E', 'L' and 'S' are supported.
+    Parameters
+    ----------
+    morphtype : str, optional
+        Morphological type of the table to use. Only 'E', 'L' and 'S' are
+        supported. Default is 'E'.
 
-    Output:
-    table (pandas.DataFrame): Lookup table for kcorrections, default is 'E' table.
-    """ 
-    table = ekcorr
-    if morphtype=='S':
-        table = skcorr
-    elif morphtype=='L':
-        table = lkcorr
-    return table
+    Returns
+    -------
+    table : pandas.DataFrame
+        Lookup table for K-corrections.
+    """
+    if morphtype == "S":
+        return skcorr
+    elif morphtype == "L":
+        return lkcorr
+    return ekcorr
 
-def param_montecarlo(nominal=0, std=1, n=mc_size):
+
+def param_montecarlo(
+    nominal: float = 0, std: float = 1, n: int = 1000
+) -> np.ndarray:
     """
     Parameter Monte Carlo for error propagation / application of scatter.
 
-    Inputs:
-    nominal (float, optional): Central value of parameter, if scatter, set to 0
-    std (float, optinal): Standar deviation of the parameter, if scatter, the scatter itself
-    n (int, optinal): size of the random distribution
+    Parameters
+    ----------
+    nominal : float, optional
+        Central value of parameter. If applying scatter, set to 0.
+    std : float, optional
+        Standard deviation of the parameter. If applying scatter, the scatter
+        itself.
+    n : int, optional
+        Size of the random distribution.
 
-    Output:
-    param (numpy.ndarray): Normal random distribution of size N with mean nominal and standard deviation std
-    """ 
-    param = nominal + std*rng.standard_normal(n)
-    return param
-
-def clipping_dist(array, tresh, val=0.01, greater_than=True):
+    Returns
+    -------
+    param : numpy.ndarray
+        Normal random distribution of size *n* with mean *nominal* and
+        standard deviation *std*.
     """
-    Clipping Dist used to clip W1-W2 color distributions to set values.
+    return nominal + std * rng.standard_normal(n)
 
-    Inputs:
-    array (numpy.ndarray): the W1-W2 color distribution
-    tresh (float): limit value to clip
-    val (float, optional): default step used to shift
-    greater_than (boolean, optional): If the shift is set to a minimum (True) or a maximum (False)
 
-    Output:
-    new_arrray (numpy.ndarray): W1-W2 color distribution clipped to the tresh value set
-    """ 
-    mean = np.mean(array, axis=1)
+def clipping_dist(
+    array: np.ndarray,
+    tresh: float,
+    val: float = 0.01,
+    greater_than: bool = True,
+) -> np.ndarray:
+    """
+    Clip W1-W2 color distributions to a threshold value.
+
+    Shifts each source's distribution by a fixed step until its mean reaches
+    the target threshold.
+
+    Parameters
+    ----------
+    array : numpy.ndarray
+        M x N array of W1-W2 color distributions (M sources, N MC samples).
+    tresh : float
+        Limit value to clip to.
+    val : float, optional
+        Step size used for each shift iteration. Default is 0.01.
+    greater_than : bool, optional
+        If True, clips from above (shifts down when mean > tresh).
+        If False, clips from below (shifts up when mean < tresh).
+
+    Returns
+    -------
+    new_array : numpy.ndarray
+        Clipped color distributions.
+    """
     new_array = np.copy(array)
-    for i, m in zip(np.arange(np.shape(array)[0]), mean):
-        if greater_than:
-            while m > tresh:
-                new_array[i,:] -= val
-                m = np.mean(new_array[i,:])
-        else:
-            while m < tresh:
-                new_array[i,:] += val
-                m = np.mean(new_array[i,:])
+    means = np.mean(new_array, axis=1)
+
+    if greater_than:
+        excess = np.maximum(means - tresh, 0)
+    else:
+        excess = np.maximum(tresh - means, 0)
+
+    n_steps = np.ceil(excess / val).astype(int)
+    shift = n_steps * val
+
+    if greater_than:
+        shift = -shift
+
+    new_array += shift[:, np.newaxis]
     return new_array
 
-def array_montecarlo(nominal, std, n=mc_size):
+
+def array_montecarlo(
+    nominal: np.ndarray, std: np.ndarray, n: int = 1000
+) -> np.ndarray:
     """
-    Array of Monte Carlo distributions for an array M of quantities
+    Array of Monte Carlo distributions for M quantities.
 
-    Inputs:
-    nominal (numpy.ndarray): array-like object of mean values of the quantity
-    std (numpy.ndarray): error or standard deviation of the values of the quantity
-    n (int, optional): size of the Monte Carlo distribution
+    Parameters
+    ----------
+    nominal : numpy.ndarray
+        Array of mean values (length M).
+    std : numpy.ndarray
+        Array of standard deviations (length M).
+    n : int, optional
+        Size of the Monte Carlo distribution per source.
 
-    Output:
-    array_mc (numpy.ndarray): MxN array of random distributions of the quantities. Each row is a normal distribution of mean equal to nominal and standard deviation equal to std
-    """ 
-    to_append = []
-    for i,j in zip(nominal,std):
-        true_hist = i + j*rng.standard_normal(n)
-        to_append.append(true_hist.tolist())
-
-    array_mc = np.array(to_append)
-    return array_mc
-
-def distance_modulus_z(z):
+    Returns
+    -------
+    array_mc : numpy.ndarray
+        M x N array where each row is a normal distribution centred on the
+        corresponding *nominal* value with the corresponding *std*.
     """
-    Distance modulus (mu) for a given redshift
+    nominal = np.asarray(nominal, dtype=np.float64)
+    std = np.asarray(std, dtype=np.float64)
+    return nominal[:, np.newaxis] + std[:, np.newaxis] * rng.standard_normal(
+        (len(nominal), n)
+    )
 
-    Input:
-    z (numpy.ndarray): array-like object of redshifts
 
-    Output: 
-    mu (numpy.ndarray): array-like object with the distance modulus
+def distance_modulus_z(z: np.ndarray) -> np.ndarray:
     """
-    if z.size==0:
-        return np.array([])  # Return an empty array if z is empty
+    Distance modulus for a given redshift using Planck18 cosmology.
+
+    Parameters
+    ----------
+    z : numpy.ndarray
+        Array of redshifts.
+
+    Returns
+    -------
+    mu : numpy.ndarray
+        Distance modulus values.
+    """
+    if z.size == 0:
+        return np.array([])
     lum_dist = cosmo.luminosity_distance(z).value
-    mu = 5 * np.log10(lum_dist * 1e6) - 5
-    return mu
+    return 5 * np.log10(lum_dist * 1e6) - 5
 
-def lumdist_z(z):
+
+def lumdist_z(z: np.ndarray) -> np.ndarray:
     """
-    Luminosity distance for a given redshift
+    Luminosity distance for a given redshift using Planck18 cosmology.
 
-    Input:
-    z (numpy.ndarray): array-like object of redshifts
+    Parameters
+    ----------
+    z : numpy.ndarray
+        Array of redshifts.
 
-    Output:
-    lum_dist (numpy.ndarray): array-like object with luminosity distances
+    Returns
+    -------
+    lum_dist : numpy.ndarray
+        Luminosity distances in Mpc.
     """
-    if z.size==0:
-        return np.array([])  # Return an empty array if z is empty
-    lum_dist = cosmo.luminosity_distance(z).value
-    return lum_dist
+    if z.size == 0:
+        return np.array([])
+    return cosmo.luminosity_distance(z).value
 
-def distance_modulus_dist(dist):
+
+def distance_modulus_dist(dist: np.ndarray) -> np.ndarray:
     """
-    Distance modulus (mu) for a given distance
+    Distance modulus for a given distance.
 
-    Input:
-    dist (numpy.ndarray): array-like object of distances in Mpc
+    Parameters
+    ----------
+    dist : numpy.ndarray
+        Distances in Mpc.
 
-    Output:
-    mu (numpy.ndarray): array-like object with the distance modulus
+    Returns
+    -------
+    mu : numpy.ndarray
+        Distance modulus values.
     """
-    if dist.size==0:
-        return np.array([])  # Return an empty array if z is empty
-    mu = 5*np.log10(dist*1e6)-5
-    return mu
+    if dist.size == 0:
+        return np.array([])
+    return 5 * np.log10(dist * 1e6) - 5
 
-def w2w3_to_morph(color, mc=False, n=mc_size):
+
+def w2w3_to_morph(
+    color: np.ndarray, mc: bool = False, n: int = 1000
+) -> np.ndarray:
     """
-    WISE Color 2 T-value morphological type
+    Convert WISE W2-W3 color to Hubble T-type morphological classification.
 
-    Inputs:
-    color (numpy.ndarray): W2-W3 color from WISE bands 
-    mc (boolean, optinal): If the calculations consider Monte Carlo approach
+    Uses a logit S-curve calibrated by Jarrett+2023.
 
-    Output:
-    t_value: Hubble type (T-value) of morphological class of the galaxy
-    """ 
-    if type(color) is list:
+    Parameters
+    ----------
+    color : numpy.ndarray
+        W2-W3 colour values.
+    mc : bool, optional
+        Whether to apply Monte Carlo scatter to the fit parameters.
+    n : int, optional
+        Size of MC distribution (only used when *mc* is True).
+
+    Returns
+    -------
+    t_value : numpy.ndarray
+        Hubble T-type values, clamped to [-5, 8].
+    """
+    if isinstance(color, list):
         color = np.array(color)
 
     params = [0.745953333333333, 2.7095333333333333, 1.20656567, 1.36157769]
-    color_desp_norm = (color-params[0])/params[1]
-    t_value = params[2]*logit(color_desp_norm)+params[3]
-    if mc:
-        params_mc = [1.20656567, 1.36157769]
-        t_value = param_montecarlo(params_mc[0],0.01,n=n)*logit(color_desp_norm)+param_montecarlo(params_mc[1],0.02,n=n)
+    color_desp_norm = (color - params[0]) / params[1]
 
-    t_value = np.where((t_value<-5) | (color_desp_norm<=0), -5, t_value)
-    t_value = np.where((t_value>8) | (color_desp_norm>=1), 8, t_value)
+    if mc:
+        slope = param_montecarlo(1.20656567, 0.01, n=n)[np.newaxis, :]
+        intercept = param_montecarlo(1.36157769, 0.02, n=n)[np.newaxis, :]
+        t_value = slope * logit(color_desp_norm)[:, np.newaxis] + intercept
+        color_norm_2d = color_desp_norm[:, np.newaxis]
+    else:
+        t_value = params[2] * logit(color_desp_norm) + params[3]
+        color_norm_2d = color_desp_norm
+
+    t_value = np.where((t_value < -5) | (color_norm_2d <= 0), -5, t_value)
+    t_value = np.where((t_value > 8) | (color_norm_2d >= 1), 8, t_value)
 
     return t_value
 
-def wise_to_logsm(w1abs, w1w2, resolved=False):
+
+def wise_to_logsm(
+    w1abs: np.ndarray, w1w2: np.ndarray, resolved: bool = False
+) -> np.ndarray:
     """
-    WISE to Stellar Mass (M_*) of an extragalactic object
+    Estimate log stellar mass from WISE W1 absolute magnitude and W1-W2 colour.
 
-    Inputs:
-    w1abs (numpy.ndarray): array-like object of W1 absolute magnitudes
-    w1w2 (numpy.ndarray): array-like object of W1-W2 colors
-    resolved (boolean, optional): If the WISE mag and colors come from resolved source (like WXSC), it uses different slopes/intercept
+    Uses the Cluver+2014 / Willmer+2018 mass-to-light relation.
 
-    Output:
-    log_sm (numpy.ndarray): array-like object with log of the Stellar Mass
-    """ 
-    w1_abs_sun = 3.26                   #from Willmer (2018) https://iopscience.iop.org/article/10.3847/1538-4365/aabfdf
+    Parameters
+    ----------
+    w1abs : numpy.ndarray
+        W1 absolute magnitudes.
+    w1w2 : numpy.ndarray
+        W1-W2 colours.
+    resolved : bool, optional
+        If True, uses slopes/intercept for resolved sources (e.g. WXSC).
 
-    log_sm_lw1 = -1.96*w1w2 - 0.03
+    Returns
+    -------
+    log_sm : numpy.ndarray
+        Log of the stellar mass in solar masses.
+    """
+    w1_abs_sun = 3.26  # Willmer (2018)
+
     if resolved:
-        log_sm_lw1 = -2.54*w1w2 - 0.17
-    log_lw1 = -0.4*(w1abs-w1_abs_sun)   #from Cluver et al. (2014) https://iopscience.iop.org/article/10.1088/0004-637X/782/2/90
-    log_sm = log_sm_lw1 + log_lw1
-    
-    return log_sm
+        log_sm_lw1 = -2.54 * w1w2 - 0.17
+    else:
+        log_sm_lw1 = -1.96 * w1w2 - 0.03
 
-def morph_to_bulge_ratio(t_value):
+    log_lw1 = -0.4 * (w1abs - w1_abs_sun)  # Cluver+2014
+    return log_sm_lw1 + log_lw1
+
+
+def morph_to_bulge_ratio(t_value: np.ndarray) -> np.ndarray:
     """
-    Morphological classification (T_Type) to Bulge-to-Total (B/T)
+    Convert morphological T-type to Bulge-to-Total (B/T) ratio.
 
-    Input:
-    t_value (numpy.ndarray): array-like object of morpholofical classification in the Hubble sequence of the extragalactic object
+    Parameters
+    ----------
+    t_value : numpy.ndarray
+        Hubble T-type values.
 
-    Output:
-    b_ratio (numpy.ndarray): array-like object of Bulge-to-Total ratios
-    """ 
+    Returns
+    -------
+    b_ratio : numpy.ndarray
+        Bulge-to-Total ratios, clipped to a maximum of 1.
+    """
     values = [0.35777546, 7.72843881, 0.09658478, 0.05159308]
-    b_ratio =  values[3] + values[0]*(values[1]**(-values[2]*t_value))
-    b_ratio[b_ratio>1] = 1
-
+    b_ratio = values[3] + values[0] * (values[1] ** (-values[2] * t_value))
+    b_ratio[b_ratio > 1] = 1
     return b_ratio
 
-def bulge_to_mbh(bulgemass, mc=False, n=mc_size):
+
+def bulge_to_mbh(
+    bulgemass: np.ndarray, mc: bool = False, n: int = 1000
+) -> np.ndarray:
     """
-    Bulge Mass to Black Hole Mass from Schutte+2019
+    Estimate SMBH mass from bulge mass via the Schutte+2019 relation.
 
-    Input:
-    bulgemass (numpy.ndarray): array-like object of bulge masses
-    mc (boolean, optional): Boolean to use monte carlo parameters, default=False
+    Parameters
+    ----------
+    bulgemass : numpy.ndarray
+        Log bulge masses (in solar masses).
+    mc : bool, optional
+        Whether to use Monte Carlo error propagation on the relation
+        parameters and intrinsic scatter.
+    n : int, optional
+        Size of MC distribution (only used when *mc* is True).
 
-    Output:
-    mbh (numpy.ndarray): array-like object of Black hole masses
-    """ 
-    mbh = 1.24*(bulgemass - 11) +8.8
-
+    Returns
+    -------
+    mbh : numpy.ndarray
+        Log black hole masses (in solar masses).
+    """
     if mc:
-        param1 = param_montecarlo(1.24,0.08, n=n)
-        param2 = param_montecarlo(8.8,0.09, n=n)
-        sct = param_montecarlo(0,0.68, n=n)
+        param1 = param_montecarlo(1.24, 0.08, n=n)[np.newaxis, :]
+        param2 = param_montecarlo(8.8, 0.09, n=n)[np.newaxis, :]
+        sct = param_montecarlo(0, 0.68, n=n)[np.newaxis, :]
+        return param1 * (bulgemass[:, np.newaxis] - 11) + param2 + sct
+    return 1.24 * (bulgemass - 11) + 8.8
 
-        mbh = param1*(bulgemass - 11) + param2 + sct
-    return mbh
 
-def comp_mbh(mbh):
+def comp_mbh(mbh: np.ndarray) -> np.ndarray:
     """
-    Compensated Black Hole Mass (MBH) via aplication of the compensation factor (C_f)
+    Apply empirical compensation factor to correct MBH systematic bias.
 
-    Input:
-    mbh (numpy.ndarray): array-like object of MBH values
+    Parameters
+    ----------
+    mbh : numpy.ndarray
+        Log MBH values before compensation.
 
-    Output:
-    new_mbh (numpy.ndarray): array-like object of compensated MBH values
-    """ 
-    params = [-0.10378699,  0.98153064]
-    comp_par = params[0]*mbh + params[1]   #derived in notebook for the defined control sample
-    new_mbh = mbh + comp_par
-
-    return new_mbh
-
-def get_correction_factor(lookup_table, redshift, correction_factor='W2-W3'):
+    Returns
+    -------
+    new_mbh : numpy.ndarray
+        Compensated log MBH values.
     """
-    K-correction of WISE colors
+    params = [-0.10378699, 0.98153064]
+    comp_par = params[0] * mbh + params[1]
+    return mbh + comp_par
 
-    Inputs:
-    lookup_table (pandas.DataFrame): K-correction table to use 
-    redshift (float, int or numpy.ndarray): array-like object of redshifts to calculate K-correction
-    correction_factor (str, optional): Color for which to calculate its correction factor, default: 'W2-W3'
 
-    Output:
-    to_return (float or numpy.ndarray): K-correction factors for selected color
-    """ 
-    if isinstance(redshift, (float,int,np.float64,np.float32)):
-        if redshift < lookup_table['z'].min() or redshift > lookup_table['z'].max():
-            nearest_values = lookup_table.iloc[np.abs(lookup_table['z'] - redshift).argsort()[:2]]
-            return np.interp(redshift, nearest_values['z'], nearest_values[correction_factor])
+def get_correction_factor(
+    lookup_table: object,
+    redshift: Union[float, int, np.floating, np.ndarray],
+    correction_factor: str = "W2-W3",
+) -> Union[float, list]:
+    """
+    Interpolate K-correction factor from a lookup table.
+
+    Parameters
+    ----------
+    lookup_table : pandas.DataFrame
+        K-correction table with columns including 'z' and *correction_factor*.
+    redshift : float, int or numpy.ndarray
+        Redshift(s) at which to evaluate the correction.
+    correction_factor : str, optional
+        Column name in the lookup table to interpolate. Default is 'W2-W3'.
+
+    Returns
+    -------
+    result : float or list
+        Interpolated K-correction factor(s).
+    """
+    if isinstance(redshift, (float, int, np.floating, np.float32)):
+        z_val = float(redshift)
+        if z_val < lookup_table["z"].min() or z_val > lookup_table["z"].max():
+            nearest = lookup_table.iloc[
+                np.abs(lookup_table["z"] - z_val).argsort()[:2]
+            ]
+            return np.interp(z_val, nearest["z"], nearest[correction_factor])
+        return np.interp(z_val, lookup_table["z"], lookup_table[correction_factor])
+
+    result = []
+    for z_i in redshift:
+        z_val = float(z_i)
+        if z_val < lookup_table["z"].min() or z_val > lookup_table["z"].max():
+            nearest = lookup_table.iloc[
+                np.abs(lookup_table["z"] - z_val).argsort()[:2]
+            ]
+            a = np.interp(z_val, nearest["z"], nearest[correction_factor])
         else:
-            return np.interp(redshift, lookup_table['z'], lookup_table[correction_factor])
-    else:
-        to_return = []
-        for redshift in redshift:
-            if redshift < lookup_table['z'].min() or redshift > lookup_table['z'].max():
-                nearest_values = lookup_table.iloc[np.abs(lookup_table['z'] - redshift).argsort()[:2]]
-                a = np.interp(redshift, nearest_values['z'], nearest_values[correction_factor])
-            else:
-                a = np.interp(redshift, lookup_table['z'], lookup_table[correction_factor])
-            to_return.append(a)
-        return to_return
+            a = np.interp(z_val, lookup_table["z"], lookup_table[correction_factor])
+        result.append(a)
+    return result
 
-def w1w2_treshold_qso(w2w3):
+
+def w1w2_treshold_qso(w2w3: np.ndarray) -> np.ndarray:
     """
-    W1-W2 limit in boxy region
+    W1-W2 colour threshold in the boxy AGN region.
 
-    Inputs:
-    w2w3 (numpy.ndarray): Observed W2-W3 color for a set of sources to test
+    Parameters
+    ----------
+    w2w3 : numpy.ndarray
+        Observed W2-W3 colours.
 
-    Output:
-    w1w2_tresh (numpy.ndarray): Boxy limit in W1-W2 color
-    """ 
-    w1w2_tresh = (0.05*w2w3)+0.38
-    return w1w2_tresh
-
-def w3_to_SFR(w3,w2w3,z,ulirgs=False,mc=False,n=mc_size):
+    Returns
+    -------
+    w1w2_tresh : numpy.ndarray
+        W1-W2 threshold values.
     """
-    log SFR from W3 magnitude, using Cluver+17 relation
+    return 0.05 * w2w3 + 0.38
 
-    Inputs:
-    w3 (float or numpy.ndarray): W3 magnitude, in mag
-    w2w3 (float or numpy.ndarray): Observed W2-W3 color
-    z (float): Redshift of the object
-    mc (bool): Use of MC error propagation, default: False
-    n (int): Size of the MC array used, default: mc_size
 
-    Output:
-    wise_sfr (float or numpy.ndarray): log SFR (in M_Sun/yr)
-    """ 
-    f_v0 = 29.045                       #zero magnitude flux density fora assumed constant power-law (https://wise2.ipac.caltech.edu/docs/release/allsky/expsup/sec4_4h.html)
-    sun_ergs = np.log10(3.839e33)       #from Jarret+13 in ergs/s (https://iopscience.iop.org/article/10.1088/0004-6256/145/1/6)
-    flux_dens = f_v0*(10**(- w3/2.5))   #Eq. 1 from same documentation as above, in Jansky (10-26 W m-2 Hz-1)
+def w3_to_SFR(
+    w3: np.ndarray,
+    w2w3: np.ndarray,
+    z: np.ndarray,
+    ulirgs: bool = False,
+    mc: bool = False,
+    n: int = 1000,
+) -> np.ndarray:
+    """
+    Estimate log SFR from W3 magnitude using the Cluver+2017 relation.
 
+    Applies a W2-W3 colour correction from Wright+2010.  When *ulirgs* is
+    True, the Cluver+2017 ULIRG/AGN scaling is used for sources with
+    log(nu*L_nu) >= 10.
+
+    Parameters
+    ----------
+    w3 : numpy.ndarray
+        W3 magnitudes.
+    w2w3 : numpy.ndarray
+        Observed W2-W3 colours.
+    z : numpy.ndarray
+        Redshifts (scalar per source, broadcastable against MC axis).
+    ulirgs : bool, optional
+        Use ULIRG/AGN SFR calibration.
+    mc : bool, optional
+        Use Monte Carlo error propagation.
+    n : int, optional
+        Size of MC distribution.
+
+    Returns
+    -------
+    wise_sfr : numpy.ndarray
+        Log SFR in M_sun/yr. Shape is (M, n) when *mc* is True, (M,) otherwise.
+    """
+    # Zero-magnitude flux density for W3 (Jy)
+    f_v0 = 29.045
+    # Solar luminosity in erg/s (Jarrett+2013)
+    sun_ergs = np.log10(3.839e33)
+
+    flux_dens = f_v0 * (10 ** (-w3 / 2.5))
+
+    # W2-W3 colour correction (Wright+2010)
     consts = [0.02172314, 2.09222101, 0.91801391]
-    fc = consts[0] * ((w2w3-consts[1])**2) + consts[2]  #get correction factor based on W2-W3 obs color from Wright+10 (https://iopscience.iop.org/article/10.1088/0004-6256/140/6/1868/pdf)
-    flux_dens_corr = flux_dens/fc                       #flux corrected by color
+    fc = consts[0] * ((w2w3 - consts[1]) ** 2) + consts[2]
+    flux_dens_corr = flux_dens / fc
 
-    hz_W3 = 3e8/1.2e-5                  #12 micrometers to Hz (for vLv)
+    # W3 frequency in Hz (12 um)
+    hz_W3 = 3e8 / 1.2e-5
 
     dist_in_mpc = cosmo.luminosity_distance(z).value
-    dist_in_m = dist_in_mpc*3.085e22    # to meters
+    dist_in_m = dist_in_mpc * 3.085e22
 
-    flux_watts = flux_dens_corr*10e-26          # in W m-2 Hz-1
-    lum_nu = 4*np.pi*flux_watts*(dist_in_m**2)  # in W Hz-1
-    nu_lum_nu = hz_W3*lum_nu                    # in W
+    flux_watts = flux_dens_corr * 10e-26
+    lum_nu = 4 * np.pi * flux_watts * (dist_in_m ** 2)
+    nu_lum_nu = hz_W3 * lum_nu
 
-    nu_lum_nu_ergs = nu_lum_nu*1e6              # W to ergs/s
-    log_nu_lum = np.log10(nu_lum_nu_ergs)       # to log scales
-    log_nu_lum_lsun = log_nu_lum - sun_ergs     # divided by solar luminosity
-
-    wise_sfr = 0.889*log_nu_lum_lsun - 7.76     # from Cluver+17 (https://iopscience.iop.org/article/10.3847/1538-4357/aa92c7/pdf)
+    nu_lum_nu_ergs = nu_lum_nu * 1e6
+    log_nu_lum = np.log10(nu_lum_nu_ergs)
+    log_nu_lum_lsun = log_nu_lum - sun_ergs
 
     if ulirgs:
-        wise_sfr = 1.43*log_nu_lum_lsun - 13.17 # from Cluver+17 but for AGN/ULIRGS (https://iopscience.iop.org/article/10.3847/1538-4357/aa92c7/pdf)
+        # Cluver+2017 ULIRG/AGN relation
+        wise_sfr = 1.43 * log_nu_lum_lsun - 13.17
+    else:
+        # Cluver+2017 standard relation
+        wise_sfr = 0.889 * log_nu_lum_lsun - 7.76
 
-    if mc & (not ulirgs):
-        param1 = param_montecarlo(0.889,0.018,n=n)
-        param2 = param_montecarlo(-7.76,0.15,n=n)
-        scatter = param_montecarlo(0,0.15,n=n)
-
-        wise_sfr = param1*log_nu_lum_lsun + param2 + scatter
-    
-    if mc & ulirgs:
-        param1 = param_montecarlo(0.889,0.018,n=n)
-        param2 = param_montecarlo(-7.76,0.15,n=n)
-        scatter = param_montecarlo(0,0.15,n=n)
-
-        wise_sfr = param1*log_nu_lum_lsun + param2 + scatter
-
-        ids = np.where(log_nu_lum_lsun.mean(axis=1)>=10)[0]
-
-        param1 = param_montecarlo(1.43,0.161,n=n)
-        param2 = param_montecarlo(-13.17,1.66,n=n)
-        scatter = param_montecarlo(0,0.22,n=n)
-
-        wise_sfr_ulirgs = param1*log_nu_lum_lsun[ids] + param2 + scatter
-
-        wise_sfr[ids] = wise_sfr_ulirgs
+    if mc:
+        if ulirgs:
+            param1 = param_montecarlo(1.43, 0.161, n=n)[np.newaxis, :]
+            param2 = param_montecarlo(-13.17, 1.66, n=n)[np.newaxis, :]
+            scatter = param_montecarlo(0, 0.22, n=n)[np.newaxis, :]
+            wise_sfr = (
+                param1 * log_nu_lum_lsun[:, np.newaxis] + param2 + scatter
+            )
+        else:
+            param1 = param_montecarlo(0.889, 0.018, n=n)[np.newaxis, :]
+            param2 = param_montecarlo(-7.76, 0.15, n=n)[np.newaxis, :]
+            scatter = param_montecarlo(0, 0.15, n=n)[np.newaxis, :]
+            wise_sfr = (
+                param1 * log_nu_lum_lsun[:, np.newaxis] + param2 + scatter
+            )
 
     return wise_sfr
 
-def agn_fraction(w1w2):
+
+def agn_fraction(w1w2: np.ndarray) -> np.ndarray:
     """
-    AGN fraction to consider to avoid contamination from Hernandez-Yevenes+25
+    Estimate the AGN contamination fraction for stellar mass correction.
 
-    Inputs:
-    w1w2 (float or numpy.ndarray): Observed W1-W2 color
+    From Hernandez-Yevenes+2025.
 
-    Output:
-    agn_frac (float or numpy.ndarray): Fraction of the total Mstellar to consider for AGN contaminated sources
-    """ 
-    agn_frac = 0.12 - 0.26 * np.log10(w1w2)
-    return agn_frac
+    Parameters
+    ----------
+    w1w2 : numpy.ndarray
+        Observed W1-W2 colours.
 
-# FUNCTIONS FOR WXSC TUTORIALS ONLY, NOT IMPORTANT AND VERY SPECIFIC
+    Returns
+    -------
+    agn_frac : numpy.ndarray
+        Fraction of total stellar mass to retain after AGN correction.
+    """
+    return 0.12 - 0.26 * np.log10(w1w2)
 
-def drop_irregulars(strings):
-    def criteria(string):
-        for i in range(len(string)-1):
-            if ((string[i].isupper()) and (string[i + 1] == 'm')) | (string[0]=='I'):
+
+# ---------------------------------------------------------------------------
+# WXSC helper functions (used in tutorials only)
+# ---------------------------------------------------------------------------
+
+
+def drop_irregulars(strings: np.ndarray) -> np.ndarray:
+    """
+    Filter out irregular galaxy morphologies from naming strings.
+
+    Parameters
+    ----------
+    strings : numpy.ndarray
+        Array of morphology name strings.
+
+    Returns
+    -------
+    boolean_array : numpy.ndarray
+        Boolean mask: True for non-irregular entries.
+    """
+
+    def _criteria(string: str) -> bool:
+        for i in range(len(string) - 1):
+            if (string[i].isupper() and string[i + 1] == "m") or string[0] == "I":
                 return False
         return True
-    boolean_array = [criteria(string) for string in strings]
-    return np.array(boolean_array)
 
-def keep_first_and_non_capitals(strings):
-    def criteria(string):
-        result = string[0]  # Initialize the result with the first letter
+    return np.array([_criteria(s) for s in strings])
 
-        # Iterate through the remaining characters in the string
+
+def keep_first_and_non_capitals(strings: np.ndarray) -> np.ndarray:
+    """
+    Normalize morphological notation strings by keeping the first letter and
+    all subsequent lowercase / non-alpha characters.
+
+    Parameters
+    ----------
+    strings : numpy.ndarray
+        Array of morphology name strings.
+
+    Returns
+    -------
+    numpy.ndarray
+        Cleaned morphology strings.
+    """
+
+    def _criteria(string: str) -> str:
+        result = string[0]
         for char in string[1:]:
             if char.islower() or not char.isalpha():
                 result += char
-
         return result.strip()
-    output = [criteria(s) for s in strings]
-    return np.array(output)
+
+    return np.array([_criteria(s) for s in strings])

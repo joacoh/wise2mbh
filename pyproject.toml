@@ -1,6 +1,54 @@
 [build-system]
-requires = [
-    "setuptools>=42",
-    "wheel"
-]
+requires = ["setuptools>=64", "wheel"]
 build-backend = "setuptools.build_meta"
+
+[project]
+name = "wise2mbh"
+version = "2.0.0"
+description = "Galaxy properties and SMBH mass estimates from WISE photometry"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.9"
+authors = [
+    { name = "Joaquín Hernández Yévenes", email = "jheryev@gmail.com" },
+]
+keywords = ["astronomy", "WISE", "black hole", "galaxy"]
+classifiers = [
+    "Development Status :: 5 - Production/Stable",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.9",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Operating System :: Unix",
+    "Operating System :: MacOS :: MacOS X",
+    "Operating System :: Microsoft :: Windows",
+    "Topic :: Scientific/ Astronomy",
+    "License :: OSI Approved :: MIT License",
+]
+dependencies = [
+    "numpy>=1.23",
+    "astropy>=5.3.4",
+    "scipy>=1.12.0",
+    "pandas>=2.2.1",
+    "astroquery>=0.4.6",
+]
+
+[project.optional-dependencies]
+test = ["pytest>=7.0"]
+
+[project.urls]
+Homepage = "https://github.com/joacoh/wise2mbh"
+Documentation = "https://github.com/joacoh/wise2mbh/wiki"
+
+[project.scripts]
+wise2mbh = "wise2mbh.pipeline:main"
+
+[tool.setuptools.packages.find]
+include = ["wise2mbh*"]
+
+[tool.setuptools.package-data]
+"wise2mbh.kcorrections" = ["*.tbl"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

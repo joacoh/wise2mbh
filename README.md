@@ -1,7 +1,8 @@
 <p align="center"><a href="#" target="_blank"><img src="logos/logo_oficial.png" width="500" alt="WISE2MBH Logo"></a></p>
 
 <p align="center">
-<a href="#"><img src="https://img.shields.io/badge/version-1.0.1-white" alt="Version"></a>
+<a href="#"><img src="https://img.shields.io/badge/version-2.0.0-white" alt="Version"></a>
+<a href="https://github.com/joacoh/wise2mbh/actions"><img src="https://github.com/joacoh/wise2mbh/actions/workflows/python-package.yml/badge.svg" alt="CI"></a>
 </p>
 
 <div id="hi" align="center">
@@ -16,15 +17,12 @@
 </p>
 
 ---
-### About this project
 
-- WISE2MBH is a simple an effective algorithm that uses infrared cataloged data from the Wide-field Infrared Survey Explorer (WISE) to estimate the mass of supermassive black holes (SMBH) and other relevant physical properties, such as star formation rate (SFR) and total stellar mass. An early-stage version and results were discussed at an internship in the **Black Hole Initiative at Harvard**, an stable version and it results were presented at **XVII LARIM in Montevideo** as a poster that can be seen [here](https://joacoh.github.io/talks/2023-11-29-talk) and updates were presented at the **TITANs Annual Meeting 2024 in Concepción** as a plenary talk, with slides available [here](https://joacoh.github.io/talks/2024-12-13-talk).
+### About
 
-- WISE2MBH final sample: Available in MNRAS as **supplementary material (DO NOT USE IT, outdated, 0.5.2)**. For up-to-date samples, please refer to the **ETHER database** or do your own run in your system following **[this instructions](https://github.com/joacoh/wise2mbh/wiki/How-To-Use)**.
+**WISE2MBH** uses infrared photometric data from the *Wide-field Infrared Survey Explorer (WISE)* to estimate the mass of supermassive black holes (SMBH) and other galaxy properties such as star formation rate (SFR) and total stellar mass.
 
-- The last version maintained by me (1.0.1) is completely stable, consistent and pass all tests I prepared internally for the ETHER database. **As of May, 2025, I'll (officially) stop maintaining this package and its pipeline**. For further updates, please look for any available fork.
-
-- Main Publication: **[Hernández-Yévenes et al. (2024)](https://doi.org/10.1093/mnras/stae1372)**
+- Main publication: **[Hernandez-Yevenes et al. (2024), MNRAS, 531, 4503](https://doi.org/10.1093/mnras/stae1372)**
 
   If the results, discussion, and/or code are useful for your research, **please consider referencing us**:
 
@@ -47,53 +45,129 @@
         adsnote = {Provided by the SAO/NASA Astrophysics Data System}
   }
   ```
-- Updates in: **[Hernández-Yévenes et al. (in prep)]()**
 
 ---
-### Instalation 
 
-To install `wise2mbh-1.0.1` you will need to have `git` installed. If you don't have it, you can install it in **Linux** with the following command:
+### What's new in v2.0
 
-    sudo apt install git
+This is a major update that modernises the entire codebase while preserving the scientific algorithm unchanged.
 
-To install `wise2mbh-1.0.1`, use the following command:
+**Bug fixes:**
+- Fixed `w3_to_SFR` ULIRG Monte Carlo branch using wrong coefficients
+- Fixed `w2w3_to_morph`, `bulge_to_mbh`, `w3_to_SFR` MC mode broadcasting errors that produced wrong output shapes for multi-source inputs
+- Fixed `get_correction_factor` variable shadowing in loop
+- Fixed NED_TYPE bytes vs string comparison inconsistency in pipeline
+- Fixed quality flag construction to handle short `qph` strings gracefully
+- Pipeline now saves output automatically (save code was previously commented out)
 
-    pip install git+https://github.com/joacoh/wise2mbh.git
+**Performance:**
+- `clipping_dist` vectorised (was using Python `while`-loops per source)
+- `array_montecarlo` vectorised with numpy broadcasting (was using list-append pattern)
 
-Pre-requisites are a Python version `>=3.10` and have `numpy-1.23`, `scipy-1.12.0`, `astropy-5.3.4`, `pandas-2.2.1` and `astroquery-0.4.6`, and for this reason **I highly recommend using WISE2MBH in a dedicated Python environment with exact versions**.
+**Architecture:**
+- Core pipeline logic extracted into `wise2mbh/pipeline.py` as reusable functions
+- `run_pipeline()` callable function with configurable parameters
+- Serial and parallel scripts are now thin wrappers around the shared core
+- Parallel pipeline uses `multiprocessing.Pool` with shared chunk logic
+- Input validation and error handling before processing
+- `logging` module replaces `print()` for proper verbosity control
+
+**Package modernisation:**
+- Migrated from `setup.py` to `pyproject.toml` (PEP 621)
+- Replaced deprecated `pkg_resources` with `importlib.resources`
+- Type hints on all public functions
+- numpydoc-style docstrings
+- CLI entry point: `wise2mbh <input.fits> [options]`
+
+**Testing & CI:**
+- 56 unit tests covering all core functions (`tests/test_core.py`)
+- CI updated: Python 3.10/3.11/3.12, Ubuntu/macOS/Windows matrix
+- flake8 linting now fails the build on syntax errors
 
 ---
-### Build your version
 
-If you want to build your own version of `wise2mbh` in your system, you will need `setuptools`, `wheel` and `codecs`. These may already be installed in your system. Once you have them, simply copy this repo and inside the main folder use the following command:
+### Installation
 
-    python3 setup.py bdist_wheel
+Requires Python >= 3.9. We recommend a dedicated virtual environment.
 
-Once finished, your build will be inside the **build/lib/wise2mbh** folder and inside the **dist** folder as a compressed file.
+```bash
+pip install git+https://github.com/joacoh/wise2mbh.git
+```
+
+**Dependencies:** `numpy>=1.23`, `astropy>=5.3.4`, `scipy>=1.12.0`, `pandas>=2.2.1`, `astroquery>=0.4.6`
+
+To install with test dependencies:
+
+```bash
+pip install "git+https://github.com/joacoh/wise2mbh.git[test]"
+```
 
 ---
+
+### Quick start
+
+**CLI:**
+
+```bash
+# Serial pipeline
+wise2mbh AllWISE_sample.fits -o output.fits
+
+# Parallel with 8 workers
+wise2mbh AllWISE_sample.fits -o output.fits --workers 8
+```
+
+**Python API:**
+
+```python
+from wise2mbh.pipeline import run_pipeline
+
+result = run_pipeline("AllWISE_sample.fits", output_path="output.fits")
+```
+
+**Using individual functions:**
+
+```python
+import numpy as np
+from wise2mbh import wise_to_logsm, bulge_to_mbh, w3_to_SFR
+
+# Stellar mass from WISE photometry
+log_sm = wise_to_logsm(w1abs=20.5, w1w2=0.25)
+
+# SMBH mass from bulge mass (Schutte+2019)
+log_mbh = bulge_to_mbh(np.array([10.5]), mc=True, n=1000)
+
+# Star formation rate
+log_sfr = w3_to_SFR(w3=6.0, w2w3=2.5, z=np.array([0.1]))
+```
+
+---
+
 ### Scripts and Tutorials
 
-A solid pipeline has been developed for **internal-use only on the ETHER database** and a modified version is already available for public use. 
-A parallel version of the pipeline is in development, and due to the sstochasticity of the monte-carlo implementation, small differences can be found between runs of the same/different pipeline versions.
-Right now, everybody can build a script with the provided functions and tutorials.
-
-- Public pipeline: **[pipeline.py on main/scripts](https://github.com/joacoh/wise2mbh/tree/main/scripts)** 
-
-- Public parallel pipeline (WIP): **[pipeline-mp.py on main/scripts](https://github.com/joacoh/wise2mbh/tree/main/scripts)** 
-
-- Sample creator: **[query.py on main/scripts](https://github.com/joacoh/wise2mbh/tree/main/scripts)** 
-
-- Tutorials: **[Notebooks on main/notebooks](https://github.com/joacoh/wise2mbh/tree/main/notebooks)**
-
-- Documentation (WIP): **[GitHub Wiki](https://github.com/joacoh/wise2mbh/wiki)**
+| Resource | Location |
+|---|---|
+| Serial pipeline | [`scripts/pipeline.py`](scripts/pipeline.py) |
+| Parallel pipeline | [`scripts/pipeline-mp.py`](scripts/pipeline-mp.py) |
+| Sample creator | [`scripts/query.py`](scripts/query.py) |
+| Pipeline tutorial | [`notebooks/pipeline_tutorial.ipynb`](notebooks/pipeline_tutorial.ipynb) |
+| Input sample tutorial | [`notebooks/inputsamp_tutorial.ipynb`](notebooks/inputsamp_tutorial.ipynb) |
+| Documentation (WIP) | [GitHub Wiki](https://github.com/joacoh/wise2mbh/wiki) |
 
 ---
+
+### Running tests
+
+```bash
+pip install -e ".[test]"
+pytest tests/ -v
+```
+
+---
+
 ### Acknowledgements
 
-- I greatly appreciate the support from my collaborators: **Neil Nagar** (MSc thesis advisor), **Thomas H. Jarrett (deceased)**, **Michelle E. Cluver** and **Vicente Arratia**. 
-- Also to **Yuri Kovalev**, **Angelo Ricarte**, **Dominic Pesce** and **Priyamvada Natarajan** for useful discussions during my internship in the Black Hole Initiative at Harvard and to **Yuhan Yao** for providing comparisons to put in the original paper. 
-- We, as a team, acknowledge funding from **ANID Chile via Nucleo Milenio TITANs (Project NCN19-058)**, **Fondecyt Regular (Project 1221421)** and **Basal (Project FB210003)**. T.H.J. acknowledges support from the **National Research Foundation (South Africa)**. M.E.C. acknowledges the support of an **Australian Research Council Future Fellowship (Project FT170100273) funded by the Australian Government**. 
-- All lookup tables were produced by T.H.J and come originally from the publication: [A New Wide-field Infrared Survey Explorer Calibration of Stellar Mass](https://iopscience.iop.org/article/10.3847/1538-4357/acb68f/meta) in ApJ. The original TBL files can be found in the wise2mbh/kcorrections folder. If you just want to use that tables, please consider referencing that publication instead of WISE2MBH.
-
-- Logos were made by **Benjamín Ramírez**, a very good friend of mine! You can contact him on [Instagram](https://www.instagram.com/2nt3_/).
+- I greatly appreciate the support from my collaborators: **Neil Nagar** (MSc thesis advisor), **Thomas H. Jarrett (deceased)**, **Michelle E. Cluver** and **Vicente Arratia**.
+- Also to **Yuri Kovalev**, **Angelo Ricarte**, **Dominic Pesce** and **Priyamvada Natarajan** for useful discussions during my internship in the Black Hole Initiative at Harvard and to **Yuhan Yao** for providing comparisons to put in the original paper.
+- We, as a team, acknowledge funding from **ANID Chile via Nucleo Milenio TITANs (Project NCN19-058)**, **Fondecyt Regular (Project 1221421)** and **Basal (Project FB210003)**. T.H.J. acknowledges support from the **National Research Foundation (South Africa)**.
+- All lookup tables were produced by T.H.J and come originally from the publication: [A New Wide-field Infrared Survey Explorer Calibration of Stellar Mass](https://iopscience.iop.org/article/10.3847/1538-4357/acb68f/meta) in ApJ. The original TBL files can be found in the `wise2mbh/kcorrections` folder. If you only need those tables, please consider citing that publication instead of WISE2MBH.
+- Logos were made by **Benjamin Ramirez**, a very good friend of mine! You can contact him on [Instagram](https://www.instagram.com/2nt3_/).
