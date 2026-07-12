@@ -223,8 +223,10 @@ def w2w3_to_morph(
     if mc:
         slope = param_montecarlo(1.20656567, 0.01, n=n)[np.newaxis, :]
         intercept = param_montecarlo(1.36157769, 0.02, n=n)[np.newaxis, :]
-        t_value = slope * logit(color_desp_norm)[:, np.newaxis] + intercept
-        color_norm_2d = color_desp_norm[:, np.newaxis]
+        cn = (color_desp_norm[:, np.newaxis]
+              if color_desp_norm.ndim == 1 else color_desp_norm)
+        t_value = slope * logit(cn) + intercept
+        color_norm_2d = cn
     else:
         t_value = params[2] * logit(color_desp_norm) + params[3]
         color_norm_2d = color_desp_norm
@@ -313,7 +315,8 @@ def bulge_to_mbh(
         param1 = param_montecarlo(1.24, 0.08, n=n)[np.newaxis, :]
         param2 = param_montecarlo(8.8, 0.09, n=n)[np.newaxis, :]
         sct = param_montecarlo(0, 0.68, n=n)[np.newaxis, :]
-        return param1 * (bulgemass[:, np.newaxis] - 11) + param2 + sct
+        bm = bulgemass[:, np.newaxis] if bulgemass.ndim == 1 else bulgemass
+        return param1 * (bm - 11) + param2 + sct
     return 1.24 * (bulgemass - 11) + 8.8
 
 
@@ -467,19 +470,22 @@ def w3_to_SFR(
         wise_sfr = 0.889 * log_nu_lum_lsun - 7.76
 
     if mc:
+        lum = (log_nu_lum_lsun[:, np.newaxis]
+               if log_nu_lum_lsun.ndim == 1
+               else log_nu_lum_lsun)
         if ulirgs:
             param1 = param_montecarlo(1.43, 0.161, n=n)[np.newaxis, :]
             param2 = param_montecarlo(-13.17, 1.66, n=n)[np.newaxis, :]
             scatter = param_montecarlo(0, 0.22, n=n)[np.newaxis, :]
             wise_sfr = (
-                param1 * log_nu_lum_lsun[:, np.newaxis] + param2 + scatter
+                param1 * lum + param2 + scatter
             )
         else:
             param1 = param_montecarlo(0.889, 0.018, n=n)[np.newaxis, :]
             param2 = param_montecarlo(-7.76, 0.15, n=n)[np.newaxis, :]
             scatter = param_montecarlo(0, 0.15, n=n)[np.newaxis, :]
             wise_sfr = (
-                param1 * log_nu_lum_lsun[:, np.newaxis] + param2 + scatter
+                param1 * lum + param2 + scatter
             )
 
     return wise_sfr

@@ -182,6 +182,11 @@ class TestW2w3ToMorph:
         result = w2w3_to_morph(color, mc=True, n=100)
         assert result.shape == (2, 100)
 
+    def test_mc_2d_input_shape(self):
+        color = np.array([[2.0, 2.0, 2.0], [3.0, 3.0, 3.0]])
+        result = w2w3_to_morph(color, mc=True, n=3)
+        assert result.shape == (2, 3)
+
 
 # ---------------------------------------------------------------------------
 # wise_to_logsm
@@ -264,6 +269,11 @@ class TestBulgeToMbh:
         result = bulge_to_mbh(bulgemass, mc=True, n=50000)
         expected = 1.24 * (11.0 - 11) + 8.8
         assert_allclose(result.mean(), expected, atol=0.1)
+
+    def test_mc_2d_input_shape(self):
+        bulgemass = np.array([[10.0, 10.0, 10.0], [11.0, 11.0, 11.0]])
+        result = bulge_to_mbh(bulgemass, mc=True, n=3)
+        assert result.shape == (2, 3)
 
 
 # ---------------------------------------------------------------------------
@@ -374,6 +384,20 @@ class TestW3ToSFR:
         z = np.array([0.1])
         result = w3_to_SFR(w3, w2w3, z, ulirgs=True, mc=True, n=100)
         assert result.shape == (1, 100)
+
+    def test_mc_2d_input_shape(self):
+        w3 = np.array([[5.0, 5.0, 5.0], [6.0, 6.0, 6.0]])
+        w2w3 = np.array([[3.0, 3.0, 3.0], [2.5, 2.5, 2.5]])
+        z = np.array([[0.1], [0.2]])
+        result = w3_to_SFR(w3, w2w3, z, mc=True, n=3)
+        assert result.shape == (2, 3)
+
+    def test_mc_2d_input_ulirgs_shape(self):
+        w3 = np.array([[5.0, 5.0, 5.0]])
+        w2w3 = np.array([[3.0, 3.0, 3.0]])
+        z = np.array([[0.1]])
+        result = w3_to_SFR(w3, w2w3, z, ulirgs=True, mc=True, n=3)
+        assert result.shape == (1, 3)
 
 
 # ---------------------------------------------------------------------------

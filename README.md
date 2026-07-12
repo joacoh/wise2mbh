@@ -1,7 +1,7 @@
 <p align="center"><a href="#" target="_blank"><img src="logos/logo_oficial.png" width="500" alt="WISE2MBH Logo"></a></p>
 
 <p align="center">
-<a href="#"><img src="https://img.shields.io/badge/version-2.0.0-white" alt="Version"></a>
+<a href="#"><img src="https://img.shields.io/badge/version-2.0.1-white" alt="Version"></a>
 <a href="https://github.com/joacoh/wise2mbh/actions"><img src="https://github.com/joacoh/wise2mbh/actions/workflows/python-package.yml/badge.svg" alt="CI"></a>
 </p>
 
@@ -48,6 +48,16 @@
 
 ---
 
+### What's new in v2.0.1
+
+**Bug fix:**
+- Fixed `bulge_to_mbh`, `w3_to_SFR`, and `w2w3_to_morph` MC mode producing wrong output shapes when called with 2D input arrays (the pipeline passes MC-sampled arrays to these functions, triggering a broadcasting bug that created 3D results and crashed the pipeline at the final outlier step)
+
+**Testing:**
+- Added 4 regression tests for 2D MC input — test suite now has 60 tests
+
+---
+
 ### What's new in v2.0
 
 This is a major update that modernises the entire codebase while preserving the scientific algorithm unchanged.
@@ -80,7 +90,7 @@ This is a major update that modernises the entire codebase while preserving the 
 - CLI entry point: `wise2mbh <input.fits> [options]`
 
 **Testing & CI:**
-- 56 unit tests covering all core functions (`tests/test_core.py`)
+- 60 unit tests covering all core functions (`tests/test_core.py`)
 - CI updated: Python 3.10/3.11/3.12, Ubuntu/macOS/Windows matrix
 - flake8 linting now fails the build on syntax errors
 

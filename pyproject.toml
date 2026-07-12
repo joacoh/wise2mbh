@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "wise2mbh"
-version = "2.0.0"
+version = "2.0.1"
 description = "Galaxy properties and SMBH mass estimates from WISE photometry"
 readme = "README.md"
 license = "MIT"
