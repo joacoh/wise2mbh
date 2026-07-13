@@ -14,6 +14,7 @@
 <p align="center">
 <a href="https://doi.org/10.1093/mnras/stae1372"><img src="https://img.shields.io/badge/DOI-10.1093%2Fmnras%2Fstae1372-blue" alt="!Paper"></a>
 <a href="https://doi.org/10.48550/arXiv.2405.18336"><img src="https://img.shields.io/badge/arXiv-arXiv%3A2405.18336-orange" alt="!arxiv"></a>
+<a href="https://ascl.net/2409.017"><img src="https://img.shields.io/badge/ascl-2409.017-blue.svg?colorB=262255" alt="ascl:2409.017" /></a>
 </p>
 
 ---
@@ -48,6 +49,12 @@
 
 ---
 
+### Known issues
+
+- Parallel pipeline fails to build the final output file based on the internal IDs created for each chunk. Serial pipeline works as intended and should be used instead. Parallel pipeline is **low-priority** at this stage of development.
+
+---
+
 ### What's new in v2.0.1
 
 **Bug fix:**
@@ -56,9 +63,6 @@
 
 **Testing:**
 - Added 4 regression tests for 2D MC input — test suite now has 60 tests
-
-**Known issues:**
-- Parallel pipeline fails to build the final output file based on the internal IDs created for each chunk. Serial pipeline works as intentded and should be used instead. Parallel pipeline is low-priority at this stage of development.
 
 ---
 
