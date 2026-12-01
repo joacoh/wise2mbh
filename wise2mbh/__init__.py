@@ -1,6 +1,6 @@
 """WISE2MBH — Galaxy properties and SMBH masses from WISE photometry."""
 
-__version__ = "2.0.1"
+__version__ = "2.0.2"
 
 __all__ = [
     "wise2mbh",

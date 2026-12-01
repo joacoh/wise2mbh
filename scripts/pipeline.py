@@ -1,5 +1,5 @@
 """
-WISE2MBH-1.0.2 Serial Pipeline
+WISE2MBH Serial Pipeline (thin wrapper)
 
 Usage:
     python pipeline.py INPUT_FITS [--output OUTPUT_FITS] [--mc-size 1000] [--chunk-size 400]

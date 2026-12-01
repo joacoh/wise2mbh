@@ -1,7 +1,7 @@
 <p align="center"><a href="#" target="_blank"><img src="logos/logo_oficial.png" width="500" alt="WISE2MBH Logo"></a></p>
 
 <p align="center">
-<a href="#"><img src="https://img.shields.io/badge/version-2.0.1-white" alt="Version"></a>
+<a href="#"><img src="https://img.shields.io/badge/version-2.0.2-white" alt="Version"></a>
 <a href="https://github.com/joacoh/wise2mbh/actions"><img src="https://github.com/joacoh/wise2mbh/actions/workflows/python-package.yml/badge.svg" alt="CI"></a>
 </p>
 
@@ -49,61 +49,6 @@
 
 ---
 
-### Known issues
-
-- Parallel pipeline fails to build the final output file based on the internal IDs created for each chunk. Serial pipeline works as intended and should be used instead. Parallel pipeline is **low-priority** at this stage of development.
-
----
-
-### What's new in v2.0.1
-
-**Bug fix:**
-- Fixed `bulge_to_mbh`, `w3_to_SFR`, and `w2w3_to_morph` MC mode producing wrong output shapes when called with 2D input arrays (the pipeline passes MC-sampled arrays to these functions, triggering a broadcasting bug that created 3D results and crashed the pipeline at the final outlier step)
-- Unified serial and parallel pipelines into a single `wise2mbh` CLI — `--workers N` runs in parallel, omit or `--workers 1` for serial
-
-**Testing:**
-- Added 4 regression tests for 2D MC input — test suite now has 60 tests
-
----
-
-### What's new in v2.0.0
-
-This is a major update that modernises the entire codebase while preserving the scientific algorithm unchanged.
-
-**Bug fixes:**
-- Fixed `w3_to_SFR` ULIRG Monte Carlo branch using wrong coefficients
-- Fixed `w2w3_to_morph`, `bulge_to_mbh`, `w3_to_SFR` MC mode broadcasting errors that produced wrong output shapes for multi-source inputs
-- Fixed `get_correction_factor` variable shadowing in loop
-- Fixed NED_TYPE bytes vs string comparison inconsistency in pipeline
-- Fixed quality flag construction to handle short `qph` strings gracefully
-- Pipeline now saves output automatically (save code was previously commented out)
-
-**Performance:**
-- `clipping_dist` vectorised (was using Python `while`-loops per source)
-- `array_montecarlo` vectorised with numpy broadcasting (was using list-append pattern)
-
-**Architecture:**
-- Core pipeline logic extracted into `wise2mbh/pipeline.py` as reusable functions
-- `run_pipeline()` callable function with configurable parameters
-- Serial and parallel scripts are now thin wrappers around the shared core
-- Parallel pipeline uses `multiprocessing.Pool` with shared chunk logic
-- Input validation and error handling before processing
-- `logging` module replaces `print()` for proper verbosity control
-
-**Package modernisation:**
-- Migrated from `setup.py` to `pyproject.toml` (PEP 621)
-- Replaced deprecated `pkg_resources` with `importlib.resources`
-- Type hints on all public functions
-- numpydoc-style docstrings
-- CLI entry point: `wise2mbh <input.fits> [options]`
-
-**Testing & CI:**
-- 56 unit tests covering all core functions (`tests/test_core.py`)
-- CI updated: Python 3.10/3.11/3.12, Ubuntu/macOS/Windows matrix
-- flake8 linting now fails the build on syntax errors
-
----
-
 ### Installation
 
 Requires Python >= 3.9. We recommend a dedicated virtual environment.
@@ -117,7 +62,17 @@ pip install git+https://github.com/joacoh/wise2mbh.git
 To install with test dependencies:
 
 ```bash
-pip install "git+https://github.com/joacoh/wise2mbh.git[test]"
+pip install "wise2mbh[test] @ git+https://github.com/joacoh/wise2mbh.git"
+```
+
+To install a specific version (for example, the legacy stable `v1.0.1` before the v2.0 restructure):
+
+```bash
+# Legacy v1.0.1
+pip install git+https://github.com/joacoh/wise2mbh.git@v1.0.1
+
+# Any other tagged release (e.g. v2.0.0, v2.0.1, v2.0.2)
+pip install git+https://github.com/joacoh/wise2mbh.git@v2.0.2
 ```
 
 ---
@@ -179,6 +134,72 @@ log_sfr = w3_to_SFR(w3=6.0, w2w3=2.5, z=np.array([0.1]))
 pip install -e ".[test]"
 pytest tests/ -v
 ```
+
+---
+
+### What's new in v2.0.2
+
+**Bug fixes:**
+- Fixed parallel pipeline (`run_parallel_pipeline` / `--workers N`) failing with `KeyError: 'INTERNAL_ID'` and dtype mismatches by passing depured chunk slices to workers, matching output column dtypes, and safely skipping empty chunks
+- Fixed `depure_sample` unconditionally overwriting existing `NED_TYPE` and `T` columns (now only missing/null/NaN values are filled)
+- Fixed `ex` resolved-source check comparing against `bytes` literals instead of strings
+- Fixed cancelling factor-of-10 unit conversion constants in `w3_to_SFR` (`1e-26` Jy→W and `1e7` W→erg/s)
+
+**Packaging & documentation:**
+- Fixed `pip install` command for test extras (`"wise2mbh[test] @ git+..."`)
+- Updated `pyproject.toml` license field (`license = { text = "MIT" }`) for broader `setuptools` compatibility and fixed PyPI Astronomy classifier
+
+**Testing:**
+- Added pipeline unit and integration tests (`tests/test_pipeline.py`) covering `depure_sample`, `ex` string/bytes handling, and serial vs. parallel parity — test suite now has 64 tests
+
+---
+
+### What's new in v2.0.1
+
+**Bug fix:**
+- Fixed `bulge_to_mbh`, `w3_to_SFR`, and `w2w3_to_morph` MC mode producing wrong output shapes when called with 2D input arrays (the pipeline passes MC-sampled arrays to these functions, triggering a broadcasting bug that created 3D results and crashed the pipeline at the final outlier step)
+- Unified serial and parallel pipelines into a single `wise2mbh` CLI — `--workers N` runs in parallel, omit or `--workers 1` for serial
+
+**Testing:**
+- Added 4 regression tests for 2D MC input — test suite now has 60 tests
+
+---
+
+### What's new in v2.0.0
+
+This is a major update that modernises the entire codebase while preserving the scientific algorithm unchanged.
+
+**Bug fixes:**
+- Fixed `w3_to_SFR` ULIRG Monte Carlo branch using wrong coefficients
+- Fixed `w2w3_to_morph`, `bulge_to_mbh`, `w3_to_SFR` MC mode broadcasting errors that produced wrong output shapes for multi-source inputs
+- Fixed `get_correction_factor` variable shadowing in loop
+- Fixed NED_TYPE bytes vs string comparison inconsistency in pipeline
+- Fixed quality flag construction to handle short `qph` strings gracefully
+- Pipeline now saves output automatically (save code was previously commented out)
+
+**Performance:**
+- `clipping_dist` vectorised (was using Python `while`-loops per source)
+- `array_montecarlo` vectorised with numpy broadcasting (was using list-append pattern)
+
+**Architecture:**
+- Core pipeline logic extracted into `wise2mbh/pipeline.py` as reusable functions
+- `run_pipeline()` callable function with configurable parameters
+- Serial and parallel scripts are now thin wrappers around the shared core
+- Parallel pipeline uses `multiprocessing.Pool` with shared chunk logic
+- Input validation and error handling before processing
+- `logging` module replaces `print()` for proper verbosity control
+
+**Package modernisation:**
+- Migrated from `setup.py` to `pyproject.toml` (PEP 621)
+- Replaced deprecated `pkg_resources` with `importlib.resources`
+- Type hints on all public functions
+- numpydoc-style docstrings
+- CLI entry point: `wise2mbh <input.fits> [options]`
+
+**Testing & CI:**
+- 56 unit tests covering all core functions (`tests/test_core.py`)
+- CI updated: Python 3.10/3.11/3.12, Ubuntu/macOS/Windows matrix
+- flake8 linting now fails the build on syntax errors
 
 ---
 

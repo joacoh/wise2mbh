@@ -1,5 +1,5 @@
 """
-WISE2MBH-1.0.2 Sample Creator
+WISE2MBH Sample Creator
 
 This is a general use script to create and format samples to use as input
 in the pipeline.py script.

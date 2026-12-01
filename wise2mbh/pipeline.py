@@ -100,8 +100,24 @@ def depure_sample(input_sample: Table) -> Table:
     logger.info("Size after depure: %d", len(cleaned))
 
     cleaned["INTERNAL_ID"] = np.arange(0, len(cleaned))
-    cleaned["NED_TYPE"] = "Unknown"
-    cleaned["T"] = NO_DATA
+    if "NED_TYPE" not in cleaned.colnames:
+        cleaned["NED_TYPE"] = "Unknown"
+    else:
+        try:
+            cleaned["NED_TYPE"] = cleaned["NED_TYPE"].filled("Unknown")
+        except AttributeError:
+            pass
+
+    if "T" not in cleaned.colnames:
+        cleaned["T"] = NO_DATA
+    else:
+        try:
+            cleaned["T"] = cleaned["T"].filled(NO_DATA)
+        except AttributeError:
+            pass
+        cleaned["T"] = np.where(
+            np.isnan(cleaned["T"].astype(float)), NO_DATA, cleaned["T"]
+        )
 
     for err_col in ["e_W1mag", "e_W2mag", "e_W3mag"]:
         try:
@@ -413,7 +429,8 @@ def process_chunk(
     log_sm_res = wise_to_logsm(w1abs, w1w2_sat_complete, resolved=True)
     allwise["prior_logSMres"] = np.median(log_sm_res, axis=1)
 
-    ex_is_resolved = (allwise["ex"] == b"5") | (allwise["ex"] == b"4")
+    ex_str = np.array(allwise["ex"].astype(str))
+    ex_is_resolved = (ex_str == "5") | (ex_str == "4")
     blue_w2w3 = allwise["W2-W3_kcor"] < w2w3_limit
     resolved_mask = ex_is_resolved & blue_w2w3
     log_sm[resolved_mask] = log_sm_res[resolved_mask]
@@ -583,7 +600,7 @@ def run_parallel_pipeline(
     )
 
     tasks = [
-        (input_path, rows[i], rows[i + 1], mc_size)
+        (input_sample[rows[i]:rows[i + 1]], mc_size)
         for i in range(n_chunks)
     ]
 
@@ -595,12 +612,23 @@ def run_parallel_pipeline(
     elapsed = np.around((time.time() - start_time) / 60, decimals=2)
     logger.info("Parallel processing finished in %s minutes.", elapsed)
 
-    for col in OUTPUT_COLUMNS:
-        if col not in input_sample.colnames:
-            input_sample[col] = (np.ones(len(input_sample)) * NO_DATA)
-
+    initialized = False
     for chunk_result in results:
+        if len(chunk_result) == 0:
+            continue
+        if not initialized:
+            for col in OUTPUT_COLUMNS:
+                if col not in input_sample.colnames:
+                    input_sample[col] = (
+                        np.ones(len(input_sample)) * NO_DATA
+                    ).astype(chunk_result[col].dtype)
+            initialized = True
         input_sample.loc[chunk_result["INTERNAL_ID"]] = chunk_result
+
+    if not initialized:
+        for col in OUTPUT_COLUMNS:
+            if col not in input_sample.colnames:
+                input_sample[col] = np.ones(len(input_sample)) * NO_DATA
 
     result = input_sample[
         (input_sample["logMBH"] != NO_DATA) & (input_sample["logMBH"] >= 5)
@@ -622,9 +650,8 @@ def run_parallel_pipeline(
 
 def _process_chunk_wrapper(args):
     """Wrapper for multiprocessing pool (must be top-level for pickling)."""
-    input_path, start, end, mc_size = args
-    input_sample = Table.read(input_path)
-    return process_chunk(input_sample, start, end, mc_size)
+    chunk_table, mc_size = args
+    return process_chunk(chunk_table, 0, len(chunk_table), mc_size)
 
 
 def run_pipeline(
@@ -679,6 +706,7 @@ def run_pipeline(
         "Running WISE2MBH for catalog in %s (%d chunks):", input_path, n_chunks
     )
 
+    initialized = False
     for i in range(n_chunks):
         chunk_start = rows[i]
         chunk_end = rows[i + 1]
@@ -691,15 +719,23 @@ def run_pipeline(
         )
 
         final_chunk = process_chunk(input_sample, chunk_start, chunk_end, mc_size)
+        if len(final_chunk) == 0:
+            continue
 
-        if i == 0:
+        if not initialized:
             for col in OUTPUT_COLUMNS:
                 if col not in input_sample.colnames:
                     input_sample[col] = (
                         np.ones(len(input_sample)) * NO_DATA
                     ).astype(final_chunk[col].dtype)
+            initialized = True
 
         input_sample.loc[final_chunk["INTERNAL_ID"]] = final_chunk
+
+    if not initialized:
+        for col in OUTPUT_COLUMNS:
+            if col not in input_sample.colnames:
+                input_sample[col] = np.ones(len(input_sample)) * NO_DATA
 
     result = input_sample[
         (input_sample["logMBH"] != NO_DATA) & (input_sample["logMBH"] >= 5)

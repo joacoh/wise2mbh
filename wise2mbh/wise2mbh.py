@@ -454,11 +454,11 @@ def w3_to_SFR(
     dist_in_mpc = cosmo.luminosity_distance(z).value
     dist_in_m = dist_in_mpc * 3.085e22
 
-    flux_watts = flux_dens_corr * 10e-26
+    flux_watts = flux_dens_corr * 1e-26
     lum_nu = 4 * np.pi * flux_watts * (dist_in_m ** 2)
     nu_lum_nu = hz_W3 * lum_nu
 
-    nu_lum_nu_ergs = nu_lum_nu * 1e6
+    nu_lum_nu_ergs = nu_lum_nu * 1e7
     log_nu_lum = np.log10(nu_lum_nu_ergs)
     log_nu_lum_lsun = log_nu_lum - sun_ergs
 
